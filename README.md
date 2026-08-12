@@ -202,6 +202,48 @@ Set a different scan duration:
 npx claude-receipts printers scan --duration 20
 ```
 
+Print through BLE:
+
+```bash
+npx claude-receipts generate \
+  --output printer \
+  --printer "ble://HZTZ"
+```
+
+The BLE transport waits for pending writes before it disconnects. This delay lets the printer process the final cutter command.
+
+### Use the local build with Claude Code
+
+Build the project:
+
+```bash
+npm install
+npm run build
+```
+
+Add a `SessionEnd` hook to `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /absolute/path/to/claude-receipts/dist/cli.js generate --output printer --printer ble://HZTZ"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Replace `/absolute/path/to/claude-receipts` with the path to your clone.
+
+The hook prints one receipt when a Claude Code session ends. It does not monitor an active session continuously.
+
 > [!WARNING]
 > Your mileage with printing may vary. I have tested with an Epson TM-T88V, printing from macOS and it works well, but other models may have different capabilities or require adjustments to the code. I am more than happy to accept PRs to improve printer compatibility.
 
