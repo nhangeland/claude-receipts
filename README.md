@@ -78,7 +78,7 @@ npx claude-receipts generate --location "Paris, France"
 - `-s, --session <id>` - Generate for a specific session ID or UUID prefix
 - `-o, --output <format>` - Output format: "html", "console", or "printer" (supports multiple, comma-separated)
 - `-l, --location <text>` - Override location detection
-- `-p, --printer <name>` - Printer interface (e.g., "usb", "tcp://192.168.1.100")
+- `-p, --printer <name>` - Printer interface (for example, "usb", "tcp://192.168.1.100", or "ble://HZ-8360")
 
 **Output Formats:**
 
@@ -121,7 +121,7 @@ npx claude-receipts config --reset
 
 - `location` - Default location (string)
 - `timezone` - Timezone for dates (string, e.g., "Asia/Macau")
-- `printer` - Default printer interface (string, e.g., "usb" or "tcp://192.168.1.100")
+- `printer` - Default printer interface (string, for example, "usb", "tcp://192.168.1.100", or "ble://HZ-8360")
 
 ## Configuration
 
@@ -177,6 +177,30 @@ claude-receipts supports printing to Epson TM-T88V thermal printers (and compati
 
 - **USB**: Auto-detect via `--printer usb` (or `config --set printer=usb`)
 - **Network**: Direct TCP via `--printer tcp://192.168.1.100`
+- **BLE**: Discover by name or device ID via `--printer "ble://HZ-8360"`
+
+BLE searches for a writable GATT characteristic.
+
+If automatic discovery selects the wrong characteristic, specify both UUIDs:
+
+```bash
+npx claude-receipts generate --output printer \
+  --printer "ble://HZ-8360?service=SERVICE_UUID&characteristic=CHARACTERISTIC_UUID"
+```
+
+BLE sends 20-byte chunks with a two-millisecond delay by default. Set `chunkSize`, `delayMs`, or `timeoutMs` in the URL query.
+
+List nearby BLE devices:
+
+```bash
+npx claude-receipts printers scan
+```
+
+Set a different scan duration:
+
+```bash
+npx claude-receipts printers scan --duration 20
+```
 
 > [!WARNING]
 > Your mileage with printing may vary. I have tested with an Epson TM-T88V, printing from macOS and it works well, but other models may have different capabilities or require adjustments to the code. I am more than happy to accept PRs to improve printer compatibility.

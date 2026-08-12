@@ -40,6 +40,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
+    "@stoprocent/noble": "^2.7.1",
     "boxen": "^8.0.1",
     "ccusage": "^18.0.5",
     "chalk": "^5.6.2",

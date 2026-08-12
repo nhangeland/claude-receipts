@@ -4,6 +4,7 @@ import { Command, Option } from "commander";
 import { GenerateCommand } from "./commands/generate.js";
 import { ConfigCommand } from "./commands/config.js";
 import { SetupCommand } from "./commands/setup.js";
+import { PrintersCommand } from "./commands/printers.js";
 
 const program = new Command();
 
@@ -33,7 +34,7 @@ program
   .option("-l, --location <text>", "Override location detection")
   .option(
     "-p, --printer <interface>",
-    'Printer: "usb" (auto-detect), "usb:VID:PID", "tcp://host:port", or CUPS name',
+    'Printer: "usb", "usb:VID:PID", "tcp://host:port", "ble://name", or CUPS name',
   )
   .action(async (options) => {
     const command = new GenerateCommand();
@@ -62,9 +63,24 @@ program
     await command.execute(options);
   });
 
+// Printer commands
+const printers = program
+  .command("printers")
+  .description("Find and inspect printers");
+
+const scan = printers
+  .command("scan")
+  .description("List nearby BLE devices")
+  .option("-d, --duration <seconds>", "Set the scan duration", "10");
+
+scan.action(async () => {
+  const command = new PrintersCommand();
+  await command.scan({ duration: scan.getOptionValue("duration") });
+});
+
 // Make generate the default command if no command is specified
 if (process.argv.length === 2) {
   process.argv.push("generate");
 }
 
-program.parse();
+await program.parseAsync();

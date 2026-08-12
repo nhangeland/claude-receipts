@@ -2,6 +2,7 @@ import { createConnection } from "net";
 import { exec } from "child_process";
 import { promisify } from "util";
 import type { ReceiptData } from "./receipt-generator.js";
+import { sendViaBle } from "./ble-printer.js";
 import {
   formatCurrency,
   formatNumber,
@@ -10,7 +11,7 @@ import {
 
 const execAsync = promisify(exec);
 
-const WIDTH = 40; // TM-T88V 80mm paper, Font A minus margin
+const WIDTH = 46; // 80mm paper at 203 dpi with side margins
 const LEFT_MARGIN_DOTS = 12; // 1 character width at 203 dpi
 
 const REPO_URL = "https://github.com/chrishutchinson/claude-receipts";
@@ -25,11 +26,11 @@ const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
 
-// CP437 block characters (raw byte values — not UTF-8)
-const BLK = 0xdb; // █ full block
-const UPH = 0xdf; // ▀ upper half block
-const LFH = 0xdd; // ▌ left half block
-const RHF = 0xde; // ▐ right half block
+// CP437 block characters
+const BLK = 0xdb;
+const UPH = 0xdf;
+const LFH = 0xdd;
+const RHF = 0xde;
 
 /** Tiny buffer builder for ESC/POS byte sequences. */
 class EscPosBuilder {
@@ -57,22 +58,21 @@ class EscPosBuilder {
     return this.raw(ESC, 0x40);
   }
 
+  /** Exit Chinese mode, then select the CP437 character table. */
+  cp437(): this {
+    return this.raw(0x1c, 0x2e, ESC, 0x74, 0x00);
+  }
+
   /** GS L nL nH — set left margin in motion units (1/203 inch). */
   leftMargin(dots: number): this {
     return this.raw(GS, 0x4c, dots & 0xff, (dots >> 8) & 0xff);
   }
 
-  /**
-   * Print the Claude logo using CP437 block characters.
-   * 5-row character: solid head, eyes, wider arms, solid body, legs.
-   */
+  /** Print the Claude logo with CP437 block characters. */
   logo(): this {
     this.align("center");
-    // Row 1 (solid head):  ▐██████████▌
     this.raw(RHF, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, LFH, LF);
-    // Row 2 (eyes):        ██ ██ ██
     this.raw(RHF, BLK, BLK, 0x20, BLK, BLK, BLK, BLK, 0x20, BLK, BLK, LFH, LF);
-    // Row 3 (arms, wider): ▐████████▌
     this.raw(
       RHF,
       BLK,
@@ -92,9 +92,7 @@ class EscPosBuilder {
       LFH,
       LF,
     );
-    // Row 4 (solid body):  ▐██████▌
     this.raw(RHF, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, BLK, LFH, LF);
-    // Row 5 (legs):         ▀▀  ▀▀
     this.raw(UPH, 0x20, UPH, 0x20, 0x20, UPH, 0x20, UPH, LF);
     return this;
   }
@@ -179,9 +177,9 @@ class EscPosBuilder {
     return this;
   }
 
-  /** GS V 66 3 — partial cut with feed. */
+  /** Initialize, feed to the cutter, then make a partial cut. */
   partialCut(): this {
-    return this.raw(GS, 0x56, 0x42, 3);
+    return this.raw(ESC, 0x40, LF, GS, 0x56, 0x42, 0x01);
   }
 
   /** Return the complete buffer. */
@@ -196,6 +194,7 @@ export class ThermalPrinterRenderer {
    *
    * Supported interface formats:
    *   - "tcp://host:port" — send via TCP socket
+   *   - "ble://name" — discover and send via BLE
    *   - "usb" — auto-detect Epson TM-T88V via libusb
    *   - "usb:VID:PID" — specific USB vendor/product ID (hex)
    *   - anything else — treated as a CUPS printer name
@@ -209,6 +208,8 @@ export class ThermalPrinterRenderer {
 
     if (printerInterface.startsWith("tcp://")) {
       await this.sendViaTcp(buffer, printerInterface);
+    } else if (printerInterface.startsWith("ble://")) {
+      await sendViaBle(buffer, printerInterface);
     } else if (
       printerInterface === "usb" ||
       printerInterface.startsWith("usb:")
@@ -226,6 +227,7 @@ export class ThermalPrinterRenderer {
     const b = new EscPosBuilder();
 
     b.init();
+    b.cp437();
     b.leftMargin(LEFT_MARGIN_DOTS);
 
     // --- Header ---
